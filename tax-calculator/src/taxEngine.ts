@@ -24,6 +24,8 @@ export interface TaxInputs {
   useItemized: boolean;
   mortgageInterest: number;
   charitableContributions: number;
+  otherFederalDeductions: number;
+  medicalExpenses: number;
   worksInLowerGwynedd: boolean;
 }
 
@@ -191,8 +193,13 @@ export function calculateTaxes(inputs: TaxInputs): TaxBreakdown {
     useItemized,
     mortgageInterest,
     charitableContributions,
+    otherFederalDeductions,
+    medicalExpenses,
     worksInLowerGwynedd,
   } = inputs;
+
+  // Medical expenses: deductible above 7.5% of AGI (computed after AGI, applied to itemized)
+  // We'll use a two-pass approach — compute AGI first, then medical deduction
 
   // ---- FICA ----
   const ssWageBase = 176100;
@@ -232,7 +239,14 @@ export function calculateTaxes(inputs: TaxInputs): TaxBreakdown {
   // State and local taxes (SALT) capped at $10,000
   const stateTaxesPaid = 0; // user pays these; we won't double-count
   const saltCap = filingStatus === 'married_separately' ? 5000 : 10000;
-  const itemizedDeduction = Math.min(saltCap, stateTaxesPaid) + mortgageInterest + charitableContributions;
+  const medicalThreshold = federalAGI * 0.075;
+  const medicalDeductible = Math.max(0, medicalExpenses - medicalThreshold);
+  const itemizedDeduction =
+    Math.min(saltCap, stateTaxesPaid) +
+    mortgageInterest +
+    charitableContributions +
+    medicalDeductible +
+    otherFederalDeductions;
 
   const federalDeductionUsed = useItemized
     ? Math.max(stdDeduction, itemizedDeduction)
